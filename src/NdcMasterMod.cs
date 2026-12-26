@@ -370,7 +370,7 @@ namespace NdcMasterMod
                 string blockName = block.GetBlockName();
                 if (string.IsNullOrEmpty(blockName)) continue;
 
-                HazardManager.TryRegisterPlacedTrigger(change.pos, blockName);
+                                HazardManager.TryRegisterPlacedTrigger(change.blockPos, blockName);
             }
         }
     }
