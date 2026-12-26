@@ -31,10 +31,10 @@ namespace NdcMasterMod
 
     public static class HazardManager
     {
-        public static readonly Dictionary<Vector3i, HazardType> TrackedWater = new Dictionary<Vector3i, HazardType>();
-        public static readonly Dictionary<Vector3i, HazardType> TrackedAir = new Dictionary<Vector3i, HazardType>();
+        public static readonly Dictionary< Vector3i, HazardType > TrackedWater = new Dictionary< Vector3i, HazardType >();
+        public static readonly Dictionary< Vector3i, HazardType > TrackedAir = new Dictionary< Vector3i, HazardType >();
 
-        private static readonly Dictionary<string, HazardType> WaterTriggerBlocks = new Dictionary<string, HazardType>
+        private static readonly Dictionary< string, HazardType > WaterTriggerBlocks = new Dictionary< string, HazardType >
         {
             { "ndcWaterWhitePhosphorus", HazardType.Fire },
             { "ndcWaterDiseaseRiddled", HazardType.Infection },
@@ -44,7 +44,7 @@ namespace NdcMasterMod
             { "ndcWaterBoiling", HazardType.Heated }
         };
 
-        private static readonly Dictionary<string, HazardType> AirTriggerBlocks = new Dictionary<string, HazardType>
+        private static readonly Dictionary< string, HazardType > AirTriggerBlocks = new Dictionary< string, HazardType >
         {
             { "ndcAirPyrophoricVapor", HazardType.Fire },
             { "ndcAirBioaerosolCloud", HazardType.Infection },
@@ -55,7 +55,7 @@ namespace NdcMasterMod
             { "ndcAirSuperheatedSteam", HazardType.Heated }
         };
 
-        public static readonly Dictionary<HazardType, string> HazardBuffs = new Dictionary<HazardType, string>
+        public static readonly Dictionary< HazardType, string > HazardBuffs = new Dictionary< HazardType, string >
         {
             { HazardType.Fire, "buffBurningEnvironment" },
             { HazardType.Infection, "buffInfectionCatch" },
@@ -66,7 +66,7 @@ namespace NdcMasterMod
             { HazardType.Heated, "buffNdcDesertHeat" }
         };
 
-        public static readonly Dictionary<HazardType, string> HazardParticles = new Dictionary<HazardType, string>
+        public static readonly Dictionary< HazardType, string > HazardParticles = new Dictionary< HazardType, string >
         {
             { HazardType.Fire, "ember_pile" },
             { HazardType.Infection, "smoke" },
@@ -77,7 +77,7 @@ namespace NdcMasterMod
             { HazardType.Heated, "hotembers" }
         };
 
-        public static readonly Dictionary<string, HazardType> FilledLeadBuckets = new Dictionary<string, HazardType>
+        public static readonly Dictionary< string, HazardType > FilledLeadBuckets = new Dictionary< string, HazardType >
         {
             { "itemNdcLeadBucketWhitePhosphorus", HazardType.Fire },
             { "itemNdcLeadBucketDiseaseRiddled", HazardType.Infection },
@@ -87,7 +87,7 @@ namespace NdcMasterMod
             { "itemNdcLeadBucketBoiling", HazardType.Heated }
         };
 
-        public static readonly Dictionary<HazardType, string> BucketByHazard = new Dictionary<HazardType, string>
+        public static readonly Dictionary< HazardType, string > BucketByHazard = new Dictionary< HazardType, string >
         {
             { HazardType.Fire, "itemNdcLeadBucketWhitePhosphorus" },
             { HazardType.Infection, "itemNdcLeadBucketDiseaseRiddled" },
@@ -112,7 +112,6 @@ namespace NdcMasterMod
         internal static bool IsSwapping;
 
         private static string SaveFilePath => Path.Combine(GameIO.GetSaveGameDir(), "ndc_hazards.txt");
-
         public static void LoadState()
         {
             TrackedWater.Clear();
@@ -137,10 +136,10 @@ namespace NdcMasterMod
 
         public static void SaveState()
         {
-            List<string> lines = new List<string>(TrackedWater.Count + TrackedAir.Count);
-            foreach (KeyValuePair<Vector3i, HazardType> kv in TrackedWater)
+            List< string > lines = new List< string >(TrackedWater.Count + TrackedAir.Count);
+            foreach (KeyValuePair< Vector3i, HazardType > kv in TrackedWater)
                 lines.Add($"W,{kv.Key.x},{kv.Key.y},{kv.Key.z},{kv.Value}");
-            foreach (KeyValuePair<Vector3i, HazardType> kv in TrackedAir)
+            foreach (KeyValuePair< Vector3i, HazardType > kv in TrackedAir)
                 lines.Add($"A,{kv.Key.x},{kv.Key.y},{kv.Key.z},{kv.Value}");
             File.WriteAllLines(SaveFilePath, lines);
         }
@@ -170,7 +169,7 @@ namespace NdcMasterMod
             IsSwapping = true;
             try
             {
-                List<BlockChangeInfo> changes = new List<BlockChangeInfo>
+                List< BlockChangeInfo > changes = new List< BlockChangeInfo >
                 {
                     new BlockChangeInfo(pos, BlockValue.Air, false, true)
                 };
@@ -205,15 +204,16 @@ namespace NdcMasterMod
         public static int PurifyAirNear(Vector3 center, int availableCharcoal, float radius = 3.0f)
         {
             if (availableCharcoal <= 0) return 0;
-            List<Vector3i> toRemove = new List<Vector3i>();
+            List< Vector3i > toRemove = new List< Vector3i >();
             float rSq = radius * radius;
 
-            foreach (KeyValuePair<Vector3i, HazardType> kv in TrackedAir)
+            foreach (KeyValuePair< Vector3i, HazardType > kv in TrackedAir)
             {
                 if (toRemove.Count >= availableCharcoal) break;
                 Vector3 cellCenter = kv.Key.ToVector3() + new Vector3(0.5f, 0.5f, 0.5f);
-                if ((cellCenter - center).sqrMagnitude <= rSq)
-                    toRemove.Add(kv.Key);
+                float distSq = (cellCenter - center).sqrMagnitude;
+                if (distSq > rSq) continue;
+                toRemove.Add(kv.Key);
             }
 
             foreach (Vector3i pos in toRemove)
@@ -224,7 +224,7 @@ namespace NdcMasterMod
 
         public static void OnGameUpdate()
         {
-            if (!SingletonMonoBehaviour<ConnectionManager>.Instance.IsServer) return;
+            if (!SingletonMonoBehaviour< ConnectionManager >.Instance.IsServer) return;
             World world = GameManager.Instance?.World;
             if (world == null) return;
 
@@ -252,10 +252,9 @@ namespace NdcMasterMod
                 SaveState();
             }
         }
-
         private static void TickWaterPropagationAndCleanup(World world)
         {
-            List<Vector3i> dried = new List<Vector3i>();
+            List< Vector3i > dried = new List< Vector3i >();
             List< KeyValuePair< Vector3i, HazardType > > additions = new List< KeyValuePair< Vector3i, HazardType > >();
 
             foreach (KeyValuePair< Vector3i, HazardType > kv in TrackedWater)
@@ -267,7 +266,7 @@ namespace NdcMasterMod
                 }
 
                 int mass = chunk.GetWater(World.toBlockXZ(kv.Key.x), kv.Key.y, World.toBlockXZ(kv.Key.z)).GetMass();
-                if (mass <= 0)
+                if (mass == 0)
                 {
                     dried.Add(kv.Key);
                     continue;
@@ -299,6 +298,27 @@ namespace NdcMasterMod
             }
         }
 
+        private static void ScanNearbyPlacedTriggers(World world, Vector3 playerPos)
+        {
+            Vector3i origin = new Vector3i(playerPos);
+            for (int dx = -4; dx <= 4; dx++)
+            {
+                for (int dy = -2; dy <= 3; dy++)
+                {
+                    for (int dz = -4; dz <= 4; dz++)
+                    {
+                        Vector3i pos = new Vector3i(origin.x + dx, origin.y + dy, origin.z + dz);
+                        BlockValue bv = world.GetBlock(pos);
+                        Block block = bv.Block;
+                        if (block == null) continue;
+                        string blockName = block.GetBlockName();
+                        if (!string.IsNullOrEmpty(blockName))
+                            TryRegisterPlacedTrigger(pos, blockName);
+                    }
+                }
+            }
+        }
+
         private static void TickPlayerHazards(World world)
         {
             const float airRadiusSq = 2.5f * 2.5f;
@@ -307,8 +327,9 @@ namespace NdcMasterMod
             {
                 if (player == null || player.IsDead()) continue;
                 Vector3 pPos = player.position;
-                Vector3i feetBlock = new Vector3i(pPos);
+                ScanNearbyPlacedTriggers(world, pPos);
 
+                Vector3i feetBlock = new Vector3i(pPos);
                 if (TrackedWater.TryGetValue(feetBlock, out HazardType wHazard))
                     player.Buffs.AddBuff(HazardBuffs[wHazard]);
 
@@ -371,10 +392,10 @@ namespace NdcMasterMod
             return null;
         }
 
-        public static void Postfix(List<BlockChangeInfo> _changes)
+        public static void Postfix(List< BlockChangeInfo > _changes)
         {
             if (HazardManager.IsSwapping) return;
-            if (!SingletonMonoBehaviour<ConnectionManager>.Instance.IsServer) return;
+            if (!SingletonMonoBehaviour< ConnectionManager >.Instance.IsServer) return;
             if (_changes == null || PosField == null) return;
 
             for (int i = 0; i < _changes.Count; i++)
@@ -409,11 +430,11 @@ namespace NdcMasterMod
                 if (charcoalVal == null || charcoalVal.type == 0) return;
 
                 int available = player.inventory.GetItemCount(charcoalVal) + player.bag.GetItemCount(charcoalVal);
-                if (available <= 0) return;
+                if (available == 0) return;
 
                 Vector3 targetCenter = player.position + player.GetLookVector() * 2.0f;
                 int cleared = HazardManager.PurifyAirNear(targetCenter, available, 3.0f);
-                if (cleared <= 0) return;
+                if (cleared == 0) return;
 
                 int fromInv = Math.Min(cleared, player.inventory.GetItemCount(charcoalVal));
                 if (fromInv > 0) player.inventory.DecItem(charcoalVal, fromInv);
