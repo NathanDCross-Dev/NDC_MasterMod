@@ -313,7 +313,7 @@ namespace NdcMasterMod
             }
         }
 
-                private static void SpawnNearbyParticles(World world)
+                                private static void SpawnNearbyParticles(World world)
         {
             const float rangeSq = 28f * 28f;
 
@@ -326,9 +326,9 @@ namespace NdcMasterMod
                     Vector3 center = kv.Key.ToVector3() + new Vector3(0.5f, 0.5f, 0.5f);
                     if ((center - player.position).sqrMagnitude <= rangeSq)
                     {
-                        int particleId = ParticleEffect.ToId(HazardParticles[kv.Value]);
+                        ParticleType particleType = (ParticleType)ParticleEffect.ToId(HazardParticles[kv.Value]);
                         GameManager.Instance.SpawnParticleEffectServer(
-                            new ParticleEffect(particleId, center, 1f, Color.white),
+                            new ParticleEffect(particleType, center, 1f, Color.white),
                             player.entityId);
                     }
                 }
