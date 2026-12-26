@@ -11,6 +11,22 @@ jobs:
       - uses: actions/checkout@v4
       - name: Inspect libs directory
         run: dir libs
+      - name: Inspect V3.5.0 water API
+        shell: pwsh
+        run: |
+          $bytes = [System.IO.File]::ReadAllBytes("$PWD\libs\Assembly-CSharp.dll")
+          $asm = [System.Reflection.Assembly]::Load($bytes)
+          try { $types = $asm.GetTypes() } catch [System.Reflection.ReflectionTypeLoadException] { $types = $_.Exception.Types | Where-Object { $_ -ne $null } }
+          $types | Where-Object { $_.Name -match 'Water' -and ($_.Name -match 'NetPackage|Simulation|Chunk|Manager') } | Sort-Object FullName | ForEach-Object {
+            "=== TYPE: $($_.FullName) ==="
+            $_.GetMethods([System.Reflection.BindingFlags]'Public,NonPublic,Instance,Static,DeclaredOnly') |
+              Where-Object { $_.Name -match 'Water|Set|Apply|Send|Sync|Dirty|Package' } |
+              Sort-Object Name |
+              ForEach-Object {
+                $p = ($_.GetParameters() | ForEach-Object { "$($_.ParameterType.Name) $($_.Name)" }) -join ', '
+                "  $($_.ReturnType.Name) $($_.Name)($p)"
+              }
+          }
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
