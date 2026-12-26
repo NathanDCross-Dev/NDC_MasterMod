@@ -17,24 +17,24 @@ namespace NdcMasterMod
         Heated
     }
 
-        public class NdcModApi : IModApi
+            public class NdcModApi : IModApi
     {
         public void InitMod(Mod _modInstance)
         {
             ModEvents.GameUpdate.RegisterHandler((ref ModEvents.SGameUpdateData _data) => HazardManager.OnGameUpdate());
             ModEvents.GameStartDone.RegisterHandler((ref ModEvents.SGameStartDoneData _data) => HazardManager.LoadState());
             ModEvents.GameShutdown.RegisterHandler((ref ModEvents.SGameShutdownData _data) => HazardManager.SaveState());
-            Log.Out("[NDC_MasterMod] Registered ModEvents handlers.");
+            Debug.Log("[NDC_MasterMod] Registered ModEvents handlers.");
 
             try
             {
                 var harmony = new Harmony("com.ndc.mastermod");
                 harmony.PatchAll();
-                Log.Out("[NDC_MasterMod] Harmony patches applied.");
+                Debug.Log("[NDC_MasterMod] Harmony patches applied.");
             }
             catch (Exception ex)
             {
-                Log.Warning("[NDC_MasterMod] Harmony PatchAll warning (tick scanner still active): " + ex.Message);
+                Debug.LogWarning("[NDC_MasterMod] Harmony PatchAll warning (tick scanner still active): " + ex.Message);
             }
         }
     }
