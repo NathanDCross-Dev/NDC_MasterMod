@@ -163,6 +163,48 @@ namespace NdcMasterMod
             }
             return false;
         }
+                public static void SyncWaterVoxelToClients(Vector3i pos, WaterValue waterVal)
+        {
+            ConnectionManager conn = SingletonMonoBehaviour< ConnectionManager >.Instance;
+            if (conn == null || !conn.IsServer) return;
+
+            try
+            {
+                NetPackageWaterSet pkg = NetPackageManager.GetPackage< NetPackageWaterSet >();
+                if (pkg == null) return;
+
+                foreach (System.Reflection.MethodInfo m in typeof(NetPackageWaterSet).GetMethods(
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance))
+                {
+                    if (m.Name != "Setup") continue;
+                    System.Reflection.ParameterInfo[] ps = m.GetParameters();
+                    object[] args = new object[ps.Length];
+                    bool matched = true;
+
+                    for (int i = 0; i < ps.Length; i++)
+                    {
+                        Type pt = ps[i].ParameterType;
+                        if (pt == typeof(Vector3i)) args[i] = pos;
+                        else if (pt == typeof(WaterValue)) args[i] = waterVal;
+                        else if (pt == typeof(int)) args[i] = 0;
+                        else if (pt == typeof(bool)) args[i] = false;
+                        else { matched = false; break; }
+                    }
+
+                    if (matched)
+                    {
+                        m.Invoke(pkg, args);
+                        conn.SendPackage(pkg);
+                        break;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[NDC_MasterMod] SyncWaterVoxelToClients warning: " + ex.Message);
+            }
+        }
+
         public static void ReplaceWithAirAndWater(Vector3i pos, bool fillWater)
         {
             World world = GameManager.Instance?.World;
@@ -180,6 +222,7 @@ namespace NdcMasterMod
                 if (fillWater && world.GetChunkFromWorldPos(pos) is Chunk chunk)
                 {
                     chunk.SetWater(World.toBlockXZ(pos.x), pos.y, World.toBlockXZ(pos.z), WaterValue.Full);
+                    SyncWaterVoxelToClients(pos, WaterValue.Full);
                 }
             }
             finally
@@ -188,7 +231,7 @@ namespace NdcMasterMod
             }
         }
 
-        public static bool TryScoopWithLeadBucket(Vector3i pos, out string filledBucketItem)
+                public static bool TryScoopWithLeadBucket(Vector3i pos, out string filledBucketItem)
         {
             filledBucketItem = null;
             if (!TrackedWater.TryGetValue(pos, out HazardType hazard)) return false;
@@ -198,6 +241,7 @@ namespace NdcMasterMod
             if (world?.GetChunkFromWorldPos(pos) is Chunk chunk)
             {
                 chunk.SetWater(World.toBlockXZ(pos.x), pos.y, World.toBlockXZ(pos.z), WaterValue.Empty);
+                SyncWaterVoxelToClients(pos, WaterValue.Empty);
             }
             TrackedWater.Remove(pos);
             return true;
