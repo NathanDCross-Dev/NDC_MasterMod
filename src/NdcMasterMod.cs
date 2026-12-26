@@ -17,7 +17,7 @@ namespace NdcMasterMod
         Heated
     }
 
-            public class NdcModApi : IModApi
+    public class NdcModApi : IModApi
     {
         public void InitMod(Mod _modInstance)
         {
@@ -86,7 +86,6 @@ namespace NdcMasterMod
             { HazardType.Suffocation, "smoke" },
             { HazardType.Heated, "hotembers" }
         };
-
         public static readonly Dictionary< string, HazardType > FilledLeadBuckets = new Dictionary< string, HazardType >
         {
             { "itemNdcLeadBucketWhitePhosphorus", HazardType.Fire },
@@ -122,6 +121,7 @@ namespace NdcMasterMod
         internal static bool IsSwapping;
 
         private static string SaveFilePath => Path.Combine(GameIO.GetSaveGameDir(), "ndc_hazards.txt");
+
         public static void LoadState()
         {
             TrackedWater.Clear();
@@ -170,7 +170,6 @@ namespace NdcMasterMod
             }
             return false;
         }
-
         public static void ReplaceWithAirAndWater(Vector3i pos, bool fillWater)
         {
             World world = GameManager.Instance?.World;
@@ -211,7 +210,7 @@ namespace NdcMasterMod
             return true;
         }
 
-        public static int PurifyAirNear(Vector3 center, int availableCharcoal, float radius = 3.0f)
+        public static int PurifyAirNear(Vector3 center, int availableCharcoal, float radius = 10.0f)
         {
             if (availableCharcoal <= 0) return 0;
             List< Vector3i > toRemove = new List< Vector3i >();
@@ -262,6 +261,7 @@ namespace NdcMasterMod
                 SaveState();
             }
         }
+
         private static void TickWaterPropagationAndCleanup(World world)
         {
             List< Vector3i > dried = new List< Vector3i >();
@@ -307,7 +307,6 @@ namespace NdcMasterMod
                     TrackedWater[additions[i].Key] = additions[i].Value;
             }
         }
-
         private static void ScanNearbyPlacedTriggers(World world, Vector3 playerPos)
         {
             Vector3i origin = new Vector3i(playerPos);
@@ -427,7 +426,6 @@ namespace NdcMasterMod
     {
         public static void Postfix(ItemActionData _actionData, bool _bReleased)
         {
-            if (!_bReleased) return;
             if (!SingletonMonoBehaviour< ConnectionManager >.Instance.IsServer) return;
 
             EntityPlayer player = _actionData?.invData?.holdingEntity as EntityPlayer;
@@ -442,16 +440,20 @@ namespace NdcMasterMod
                 int available = player.inventory.GetItemCount(charcoalVal) + player.bag.GetItemCount(charcoalVal);
                 if (available == 0) return;
 
-                Vector3 targetCenter = player.position + player.GetLookVector() * 2.0f;
-                int cleared = HazardManager.PurifyAirNear(targetCenter, available, 3.0f);
+                int cleared = HazardManager.PurifyAirNear(player.position, available, 10.0f);
                 if (cleared == 0) return;
 
                 int fromInv = Math.Min(cleared, player.inventory.GetItemCount(charcoalVal));
                 if (fromInv > 0) player.inventory.DecItem(charcoalVal, fromInv);
                 int remaining = cleared - fromInv;
                 if (remaining > 0) player.bag.DecItem(charcoalVal, remaining);
+
+                foreach (string buffName in HazardManager.HazardBuffs.Values)
+                    player.Buffs.RemoveBuff(buffName);
                 return;
             }
+
+            if (!_bReleased) return;
 
             if (heldName == "itemNdcLeadBucket")
             {
