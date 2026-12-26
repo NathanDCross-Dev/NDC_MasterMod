@@ -17,17 +17,18 @@ namespace NdcMasterMod
         Heated
     }
 
-    public class NdcModApi : IModApi
+        public class NdcModApi : IModApi
     {
         public void InitMod(Mod _modInstance)
         {
             var harmony = new Harmony("com.ndc.mastermod");
             harmony.PatchAll();
-            ModEvents.GameUpdate.RegisterHandler(HazardManager.OnGameUpdate);
-            ModEvents.GameStartDone.RegisterHandler(HazardManager.LoadState);
-            ModEvents.GameShutdown.RegisterHandler(HazardManager.SaveState);
+            ModEvents.GameUpdate.RegisterHandler((ref ModEvents.SGameUpdateData _data) => HazardManager.OnGameUpdate());
+            ModEvents.GameStartDone.RegisterHandler((ref ModEvents.SGameStartDoneData _data) => HazardManager.LoadState());
+            ModEvents.GameShutdown.RegisterHandler((ref ModEvents.SGameShutdownData _data) => HazardManager.SaveState());
         }
     }
+
 
     public static class HazardManager
     {
@@ -312,7 +313,7 @@ namespace NdcMasterMod
             }
         }
 
-        private static void SpawnNearbyParticles(World world)
+                private static void SpawnNearbyParticles(World world)
         {
             const float rangeSq = 28f * 28f;
 
@@ -325,8 +326,9 @@ namespace NdcMasterMod
                     Vector3 center = kv.Key.ToVector3() + new Vector3(0.5f, 0.5f, 0.5f);
                     if ((center - player.position).sqrMagnitude <= rangeSq)
                     {
+                        int particleId = ParticleEffect.ToId(HazardParticles[kv.Value]);
                         GameManager.Instance.SpawnParticleEffectServer(
-                            new ParticleEffect(HazardParticles[kv.Value], center, 1f, Color.white),
+                            new ParticleEffect(particleId, center, 1f, Color.white),
                             player.entityId);
                     }
                 }
