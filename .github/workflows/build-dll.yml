@@ -3,7 +3,6 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
-
 jobs:
   build:
     runs-on: windows-latest
@@ -13,18 +12,23 @@ jobs:
         run: dir libs
       - name: Inspect V3.5.0 water API
         shell: pwsh
+        continue-on-error: true
         run: |
-          $bytes = [System.IO.File]::ReadAllBytes("$PWD\libs\Assembly-CSharp.dll")
-          $asm = [System.Reflection.Assembly]::Load($bytes)
+          [void][System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes("$PWD\libs\UnityEngine.CoreModule.dll"))
+          $asm = [System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes("$PWD\libs\Assembly-CSharp.dll"))
           try { $types = $asm.GetTypes() } catch [System.Reflection.ReflectionTypeLoadException] { $types = $_.Exception.Types | Where-Object { $_ -ne $null } }
           $types | Where-Object { $_.Name -match 'Water' -and ($_.Name -match 'NetPackage|Simulation|Chunk|Manager') } | Sort-Object FullName | ForEach-Object {
             "=== TYPE: $($_.FullName) ==="
             $_.GetMethods([System.Reflection.BindingFlags]'Public,NonPublic,Instance,Static,DeclaredOnly') |
-              Where-Object { $_.Name -match 'Water|Set|Apply|Send|Sync|Dirty|Package' } |
+              Where-Object { $_.Name -match 'Water|Set|Apply|Send|Sync|Dirty|Package|Setup' } |
               Sort-Object Name |
               ForEach-Object {
-                $p = ($_.GetParameters() | ForEach-Object { "$($_.ParameterType.Name) $($_.Name)" }) -join ', '
-                "  $($_.ReturnType.Name) $($_.Name)($p)"
+                try {
+                  $p = ($_.GetParameters() | ForEach-Object { "$($_.ParameterType.Name) $($_.Name)" }) -join ', '
+                  "  $($_.ReturnType.Name) $($_.Name)($p)"
+                } catch {
+                  "  $($_.Name)(<unresolved parameter type>)"
+                }
               }
           }
       - uses: actions/setup-dotnet@v4
