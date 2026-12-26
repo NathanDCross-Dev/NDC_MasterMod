@@ -39,12 +39,6 @@ namespace NdcMasterMod
         }
     }
 
-            ModEvents.GameUpdate.RegisterHandler((ref ModEvents.SGameUpdateData _data) => HazardManager.OnGameUpdate());
-            ModEvents.GameStartDone.RegisterHandler((ref ModEvents.SGameStartDoneData _data) => HazardManager.LoadState());
-            ModEvents.GameShutdown.RegisterHandler((ref ModEvents.SGameShutdownData _data) => HazardManager.SaveState());
-        }
-    }
-
     public static class HazardManager
     {
         public static readonly Dictionary< Vector3i, HazardType > TrackedWater = new Dictionary< Vector3i, HazardType >();
