@@ -210,18 +210,18 @@ namespace NdcMasterMod
             return true;
         }
 
-        public static int PurifyAirNear(Vector3 center, int availableCharcoal, float radius = 10.0f)
+                public static int PurifyAirNear(Vector3 center, int availableCharcoal, float halfExtent = 5.0f)
         {
             if (availableCharcoal <= 0) return 0;
             List< Vector3i > toRemove = new List< Vector3i >();
-            float rSq = radius * radius;
 
             foreach (KeyValuePair< Vector3i, HazardType > kv in TrackedAir)
             {
                 if (toRemove.Count >= availableCharcoal) break;
                 Vector3 cellCenter = kv.Key.ToVector3() + new Vector3(0.5f, 0.5f, 0.5f);
-                float distSq = (cellCenter - center).sqrMagnitude;
-                if (distSq > rSq) continue;
+                if (Math.Abs(cellCenter.x - center.x) > halfExtent) continue;
+                if (Math.Abs(cellCenter.y - center.y) > halfExtent) continue;
+                if (Math.Abs(cellCenter.z - center.z) > halfExtent) continue;
                 toRemove.Add(kv.Key);
             }
 
@@ -230,6 +230,35 @@ namespace NdcMasterMod
 
             return toRemove.Count;
         }
+
+        public static void TryRunHeldAirPurifier(EntityPlayer player)
+        {
+            if (player == null || !player.IsCrouching) return;
+            string heldName = player.inventory?.holdingItem?.GetItemName();
+            if (heldName != "airPurifier") return;
+
+            ItemValue charcoalVal = ItemClass.GetItem("resourceActivatedCharcoal");
+            if (charcoalVal == null || charcoalVal.type == 0) return;
+
+            int invCount = player.inventory.GetItemCount(charcoalVal);
+            int bagCount = player.bag.GetItemCount(charcoalVal);
+            int available = invCount + bagCount;
+            if (available == 0) return;
+
+            int cleared = PurifyAirNear(player.position, available, 5.0f);
+            if (cleared == 0) return;
+
+            int fromInv = Math.Min(cleared, invCount);
+            if (fromInv > 0) player.inventory.DecItem(charcoalVal, fromInv);
+            int remaining = cleared - fromInv;
+            if (remaining > 0) player.bag.DecItem(charcoalVal, remaining);
+
+            foreach (string buffName in HazardBuffs.Values)
+                player.Buffs.RemoveBuff(buffName);
+
+            SaveState();
+        }
+
 
         public static void OnGameUpdate()
         {
@@ -328,13 +357,15 @@ namespace NdcMasterMod
             }
         }
 
-        private static void TickPlayerHazards(World world)
+                private static void TickPlayerHazards(World world)
         {
             const float airRadiusSq = 2.5f * 2.5f;
 
             foreach (EntityPlayer player in world.Players.list)
             {
                 if (player == null || player.IsDead()) continue;
+                TryRunHeldAirPurifier(player);
+
                 Vector3 pPos = player.position;
                 ScanNearbyPlacedTriggers(world, pPos);
 
