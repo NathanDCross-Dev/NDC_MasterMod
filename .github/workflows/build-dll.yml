@@ -16,5 +16,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: NDC_MasterMod-dll
-          path: src/bin/Release/net48/NDC_MasterMod.dll
-          
+          path: src/bin/Release/netstandard2.1/NDC_MasterMod.dll
