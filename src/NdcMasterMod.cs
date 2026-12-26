@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using HarmonyLib;
 using UnityEngine;
-
 namespace NdcMasterMod
 {
     public enum HazardType
@@ -16,7 +15,6 @@ namespace NdcMasterMod
         Suffocation,
         Heated
     }
-
     public class NdcModApi : IModApi
     {
         public void InitMod(Mod _modInstance)
@@ -25,7 +23,6 @@ namespace NdcMasterMod
             ModEvents.GameStartDone.RegisterHandler((ref ModEvents.SGameStartDoneData _data) => HazardManager.LoadState());
             ModEvents.GameShutdown.RegisterHandler((ref ModEvents.SGameShutdownData _data) => HazardManager.SaveState());
             Debug.Log("[NDC_MasterMod] Registered ModEvents handlers.");
-
             try
             {
                 var harmony = new Harmony("com.ndc.mastermod");
@@ -38,12 +35,10 @@ namespace NdcMasterMod
             }
         }
     }
-
     public static class HazardManager
     {
         public static readonly Dictionary< Vector3i, HazardType > TrackedWater = new Dictionary< Vector3i, HazardType >();
         public static readonly Dictionary< Vector3i, HazardType > TrackedAir = new Dictionary< Vector3i, HazardType >();
-
         private static readonly Dictionary< string, HazardType > WaterTriggerBlocks = new Dictionary< string, HazardType >
         {
             { "ndcWaterWhitePhosphorus", HazardType.Fire },
@@ -53,7 +48,6 @@ namespace NdcMasterMod
             { "ndcWaterIndustrialRunoff", HazardType.Acid },
             { "ndcWaterBoiling", HazardType.Heated }
         };
-
         private static readonly Dictionary< string, HazardType > AirTriggerBlocks = new Dictionary< string, HazardType >
         {
             { "ndcAirPyrophoricVapor", HazardType.Fire },
@@ -64,11 +58,10 @@ namespace NdcMasterMod
             { "ndcAirCarbonDioxide", HazardType.Suffocation },
             { "ndcAirSuperheatedSteam", HazardType.Heated }
         };
-
         public static readonly Dictionary< HazardType, string > HazardBuffs = new Dictionary< HazardType, string >
         {
             { HazardType.Fire, "buffBurningEnvironment" },
-            { HazardType.Infection, "buffInfectionCatch" },
+            { HazardType.Infection, "buffNdcBioInfection" },
             { HazardType.Cold, "buffElementFreezing" },
             { HazardType.Radiation, "buffRadiation03" },
             { HazardType.Acid, "buffNdcAcidBurn" },
