@@ -333,5 +333,84 @@ namespace NdcMasterMod
             }
         }
     }
-}
+    [HarmonyPatch(typeof(Block), nameof(Block.OnBlockAdded))]
+    public static class Patch_Block_OnBlockAdded
+    {
+        public static void Postfix(Block __instance, WorldBase _world, Vector3i _blockPos)
+        {
+            if (!SingletonMonoBehaviour<ConnectionManager>.Instance.IsServer) return;
+            if (__instance == null) return;
+            HazardManager.TryRegisterPlacedTrigger(_blockPos, __instance.GetBlockName());
+        }
+    }
 
+    [HarmonyPatch(typeof(ItemActionDynamic), nameof(ItemActionDynamic.ExecuteAction))]
+    public static class Patch_ItemActionDynamic_ExecuteAction
+    {
+        public static void Postfix(ItemActionData _actionData, bool _bReleased)
+        {
+            if (!_bReleased) return;
+            if (!SingletonMonoBehaviour<ConnectionManager>.Instance.IsServer) return;
+
+            EntityPlayer player = _actionData?.invData?.holdingEntity as EntityPlayer;
+            string heldName = _actionData?.invData?.item?.GetItemName();
+            if (player == null || string.IsNullOrEmpty(heldName)) return;
+
+            if (heldName == "airPurifier")
+            {
+                ItemValue charcoalVal = ItemClass.GetItem("resourceActivatedCharcoal");
+                if (charcoalVal == null || charcoalVal.type == 0) return;
+
+                int available = player.inventory.GetItemCount(charcoalVal) + player.bag.GetItemCount(charcoalVal);
+                if (available <= 0) return;
+
+                Vector3 targetCenter = player.position + player.GetLookVector() * 2.0f;
+                int cleared = HazardManager.PurifyAirNear(targetCenter, available, 3.0f);
+                if (cleared <= 0) return;
+
+                int fromInv = Math.Min(cleared, player.inventory.GetItemCount(charcoalVal));
+                if (fromInv > 0) player.inventory.DecItem(charcoalVal, fromInv);
+                int remaining = cleared - fromInv;
+                if (remaining > 0) player.bag.DecItem(charcoalVal, remaining);
+                return;
+            }
+
+            if (heldName == "itemNdcLeadBucket")
+            {
+                Vector3 lookTarget = player.position + player.GetLookVector() * 2.5f;
+                Vector3i targetPos = new Vector3i(lookTarget);
+                if (HazardManager.TryScoopWithLeadBucket(targetPos, out string filledName))
+                {
+                    ItemValue emptyVal = ItemClass.GetItem("itemNdcLeadBucket");
+                    ItemValue filledVal = ItemClass.GetItem(filledName);
+                    if (emptyVal != null && filledVal != null && filledVal.type != 0)
+                    {
+                        player.inventory.DecItem(emptyVal, 1);
+                        ItemStack stack = new ItemStack(filledVal, 1);
+                        if (!player.inventory.AddItem(stack))
+                            player.bag.AddItem(stack);
+                    }
+                }
+                return;
+            }
+
+            if (HazardManager.FilledLeadBuckets.TryGetValue(heldName, out HazardType pourHazard))
+            {
+                Vector3 lookTarget = player.position + player.GetLookVector() * 2.5f;
+                Vector3i pourPos = new Vector3i(lookTarget);
+                HazardManager.TrackedWater[pourPos] = pourHazard;
+                HazardManager.ReplaceWithAirAndWater(pourPos, true);
+
+                ItemValue filledVal = ItemClass.GetItem(heldName);
+                ItemValue emptyVal = ItemClass.GetItem("itemNdcLeadBucket");
+                if (filledVal != null && emptyVal != null && emptyVal.type != 0)
+                {
+                    player.inventory.DecItem(filledVal, 1);
+                    ItemStack emptyStack = new ItemStack(emptyVal, 1);
+                    if (!player.inventory.AddItem(emptyStack))
+                        player.bag.AddItem(emptyStack);
+                }
+            }
+        }
+    }
+}
