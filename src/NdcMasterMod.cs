@@ -356,11 +356,26 @@ namespace NdcMasterMod
     [HarmonyPatch(typeof(GameManager), nameof(GameManager.SetBlocksRPC))]
     public static class Patch_GameManager_SetBlocksRPC
     {
-        public static void Postfix(List< BlockChangeInfo > _changes)
+        private static readonly System.Reflection.FieldInfo PosField = ResolvePosField();
+
+        private static System.Reflection.FieldInfo ResolvePosField()
+        {
+            Type t = typeof(BlockChangeInfo);
+            var exact = t.GetField("pos");
+            if (exact != null && exact.FieldType == typeof(Vector3i)) return exact;
+
+            foreach (var f in t.GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance))
+            {
+                if (f.FieldType == typeof(Vector3i)) return f;
+            }
+            return null;
+        }
+
+        public static void Postfix(List<BlockChangeInfo> _changes)
         {
             if (HazardManager.IsSwapping) return;
-            if (!SingletonMonoBehaviour< ConnectionManager >.Instance.IsServer) return;
-            if (_changes == null) return;
+            if (!SingletonMonoBehaviour<ConnectionManager>.Instance.IsServer) return;
+            if (_changes == null || PosField == null) return;
 
             for (int i = 0; i < _changes.Count; i++)
             {
@@ -370,7 +385,8 @@ namespace NdcMasterMod
                 string blockName = block.GetBlockName();
                 if (string.IsNullOrEmpty(blockName)) continue;
 
-                                HazardManager.TryRegisterPlacedTrigger(change.blockPos, blockName);
+                Vector3i cellPos = (Vector3i)PosField.GetValue(change);
+                HazardManager.TryRegisterPlacedTrigger(cellPos, blockName);
             }
         }
     }
