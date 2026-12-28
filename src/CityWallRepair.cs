@@ -38,10 +38,6 @@ namespace NDC_MasterMod
 
             try
             {
-                int frameType = Block.GetBlockValue("ndcCityFrame").type;
-                int woodType = Block.GetBlockValue("ndcCityWood").type;
-                int cobbleType = Block.GetBlockValue("ndcCityCobblestone").type;
-
                 List<BlockChangeInfo> repairs = new List<BlockChangeInfo>();
                 foreach (Chunk chunk in world.ChunkCache.GetChunkArrayCopySync())
                 {
@@ -56,10 +52,13 @@ namespace NDC_MasterMod
                             for (int y = 0; y < 256; y++)
                             {
                                 BlockValue bv = chunk.GetBlock(x, y, z);
-                                if (bv.damage <= 0)
+                                if (bv.damage <= 0 || bv.isair)
                                     continue;
 
-                                if (bv.type == frameType || bv.type == woodType || bv.type == cobbleType)
+                                string blockName = bv.Block?.GetBlockName();
+                                if (blockName != null && (blockName.StartsWith("ndcCityFrame")
+                                    || blockName.StartsWith("ndcCityWood")
+                                    || blockName.StartsWith("ndcCityCobblestone")))
                                 {
                                     bv.damage = 0;
                                     repairs.Add(new BlockChangeInfo(worldOrigin + new Vector3i(x, y, z), bv, false));
