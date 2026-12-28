@@ -21,7 +21,7 @@ namespace NDC_MasterMod
             }
             catch (Exception ex)
             {
-                Log.Warning("[NDC_MasterMod] Purifier Harmony patch warning: " + ex.Message);
+                Debug.LogWarning("[NDC_MasterMod] Purifier Harmony patch warning: " + ex.Message);
             }
         }
 
@@ -141,7 +141,7 @@ namespace NDC_MasterMod
             }
             catch (Exception ex)
             {
-                Log.Warning("[NDC_MasterMod] Purifier save warning: " + ex.Message);
+                Debug.LogWarning("[NDC_MasterMod] Purifier save warning: " + ex.Message);
             }
         }
 
@@ -168,7 +168,7 @@ namespace NDC_MasterMod
             }
             catch (Exception ex)
             {
-                Log.Warning("[NDC_MasterMod] Purifier load warning: " + ex.Message);
+                Debug.LogWarning("[NDC_MasterMod] Purifier load warning: " + ex.Message);
             }
         }
     }
