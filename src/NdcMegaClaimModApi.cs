@@ -38,6 +38,7 @@ namespace NDC_MasterMod
     public static class MegaClaimManager
     {
         public const int HalfSpan = 175;
+        public const int PushSpan = 178;
         public static readonly List<Vector3i> Claims = new List<Vector3i>();
         private static string SavePath => Path.Combine(GameIO.GetSaveGameDir(), "ndc_megaclaims.txt");
 
@@ -58,7 +59,7 @@ namespace NDC_MasterMod
             }
         }
 
-        public static bool IsInsideMegaClaim(Vector3 worldPos)
+        public static bool TryGetContainingClaim(Vector3 worldPos, out Vector3i claim)
         {
             int x = Mathf.FloorToInt(worldPos.x);
             int z = Mathf.FloorToInt(worldPos.z);
@@ -66,9 +67,18 @@ namespace NDC_MasterMod
             {
                 Vector3i c = Claims[i];
                 if (Math.Abs(x - c.x) <= HalfSpan && Math.Abs(z - c.z) <= HalfSpan)
+                {
+                    claim = c;
                     return true;
+                }
             }
+            claim = Vector3i.zero;
             return false;
+        }
+
+        public static bool IsInsideMegaClaim(Vector3 worldPos)
+        {
+            return TryGetContainingClaim(worldPos, out _);
         }
 
         public static void Save()
@@ -122,27 +132,8 @@ namespace NDC_MasterMod
         {
             if (_changes == null)
                 return;
-            for (int i = 0; i < _changes.Count; i++)
-            {
-                BlockChangeInfo info = _changes[i];
-                if (info == null)
-                    continue;
-                _posField ??= typeof(BlockChangeInfo).GetField("pos", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                _bvField ??= typeof(BlockChangeInfo).GetField("blockValue", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                if (_posField == null || _bvField == null)
-                    return;
-                MegaClaimManager.HandleBlockChanged((Vector3i)_posField.GetValue(info), (BlockValue)_bvField.GetValue(info));
-            }
-        }
-    }
-
-    [HarmonyPatch(typeof(World), "SpawnEntityInWorld")]
-    public static class Patch_MegaClaim_SpawnEntityInWorld
-    {
-        public static bool Prefix(Entity _entity)
-        {
-            ConnectionManager conn = SingletonMonoBehaviour<ConnectionManager>.Instance;
-            if (conn == null || !conn.IsServer || _entity == null)
+            for (int i = 0; i .Instance;
+            if (conn == null || !conn.IsServer || __instance == null || _entity == null)
                 return true;
 
             if (!(_entity is EntityEnemy))
@@ -155,7 +146,34 @@ namespace NDC_MasterMod
                 return true;
             }
 
-            return !MegaClaimManager.IsInsideMegaClaim(_entity.position);
+            if (!MegaClaimManager.TryGetContainingClaim(_entity.position, out Vector3i claim))
+                return true;
+
+            int x = Mathf.FloorToInt(_entity.position.x);
+            int z = Mathf.FloorToInt(_entity.position.z);
+            int dx = x - claim.x;
+            int dz = z - claim.z;
+
+            int newX = x;
+            int newZ = z;
+            if (Math.Abs(dx) >= Math.Abs(dz))
+                newX = claim.x + (dx < 0 ? -MegaClaimManager.PushSpan : MegaClaimManager.PushSpan);
+            else
+                newZ = claim.z + (dz < 0 ? -MegaClaimManager.PushSpan : MegaClaimManager.PushSpan);
+
+            if (!__instance.IsChunkAreaLoaded(newX, 64, newZ))
+                return false;
+
+            int groundY = __instance.GetHeight(newX, newZ);
+            if (groundY <= 0)
+                return false;
+
+            Vector3 pushed = new Vector3(newX + 0.5f, groundY + 1f, newZ + 0.5f);
+            if (MegaClaimManager.IsInsideMegaClaim(pushed))
+                return false;
+
+            _entity.SetPosition(pushed);
+            return true;
         }
     }
 }
