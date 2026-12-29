@@ -179,4 +179,25 @@ namespace NDC_MasterMod
             return true;
         }
     }
+    [HarmonyPatch(typeof(TileEntityComposite), "UpdateTick")]
+    public static class Patch_MegaClaim_CleanOrphanCompositeTE
+    {
+        public static bool Prefix(TileEntityComposite __instance, World _world)
+        {
+            if (__instance == null || _world == null) return false;
+            Vector3i pos = __instance.ToWorldPos();
+            BlockValue bv = _world.GetBlock(pos);
+            if (!(bv.Block is BlockCompositeTileEntity))
+            {
+                Chunk chunk = _world.GetChunkFromWorldPos(pos) as Chunk;
+                if (chunk != null)
+                {
+                    chunk.RemoveTileEntityAt<TileEntity>(_world, pos);
+                    chunk.isModified = true;
+                }
+                return false;
+            }
+            return true;
+        }
+    }
 }
