@@ -119,15 +119,28 @@ namespace NDC_MasterMod
             World world = GameManager.Instance?.World;
             if (world == null) return false;
 
-            if (world.GetTileEntity(claimPos) is TileEntityLandClaim lc && lc.Owner != null)
-            {
-                if (lc.Owner.Equals(actor.PrimaryId)) return true;
-                PersistentPlayerData ownerData = GameManager.Instance.persistentPlayers?.GetPlayerData(lc.Owner);
-                if (ownerData?.ACL != null && ownerData.ACL.Contains(actor.PrimaryId))
-                    return true;
-                return false;
-            }
-            return true;
+            object te = world.GetTileEntity(claimPos);
+            if (te == null) return true;
+
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            Type teType = te.GetType();
+            object ownerId = teType.GetProperty("Owner", flags)?.GetValue(te)
+                          ?? teType.GetField("owner", flags)?.GetValue(te)
+                          ?? teType.GetField("Owner", flags)?.GetValue(te);
+            if (ownerId == null) return true;
+            if (ownerId.Equals(actor.PrimaryId)) return true;
+
+            object ppMgr = GameManager.Instance.persistentPlayers;
+            MethodInfo getPlayer = ppMgr?.GetType().GetMethod("GetPlayerData", flags, null, new[] { ownerId.GetType() }, null);
+            object ownerData = getPlayer?.Invoke(ppMgr, new[] { ownerId });
+            if (ownerData == null) return false;
+
+            object acl = ownerData.GetType().GetField("ACL", flags)?.GetValue(ownerData)
+                      ?? ownerData.GetType().GetProperty("ACL", flags)?.GetValue(ownerData);
+            MethodInfo contains = acl?.GetType().GetMethod("Contains", flags);
+            if (contains != null && contains.Invoke(acl, new object[] { actor.PrimaryId }) is bool isAlly)
+                return isAlly;
+            return false;
         }
 
         public static bool TryPushOutsideClaim(World world, Entity entity, bool isInitialSpawn)
