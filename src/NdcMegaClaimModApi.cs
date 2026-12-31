@@ -76,18 +76,39 @@ namespace NDC_MasterMod
                 && cls.StartsWith("ndcTurned", StringComparison.OrdinalIgnoreCase);
         }
 
+        public static bool IsTownSpawn(Entity entity)
+        {
+            string cls = entity?.EntityClass?.entityClassName;
+            return !string.IsNullOrEmpty(cls)
+                && cls.IndexOf("ndcTownSpawns", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         public static bool IsNdcBanditFamily(Entity entity)
         {
             string cls = entity?.EntityClass?.entityClassName;
             return !string.IsNullOrEmpty(cls)
-                && cls.IndexOf("ndcBandits", StringComparison.OrdinalIgnoreCase) >= 0;
+                && (cls.IndexOf("ndcBandits", StringComparison.OrdinalIgnoreCase) >= 0
+                    || cls.IndexOf("ndcBanditEvent", StringComparison.OrdinalIgnoreCase) >= 0);
+        }
+
+        public static bool IsMarauderUnit(Entity entity)
+        {
+            string cls = entity?.EntityClass?.entityClassName;
+            return !string.IsNullOrEmpty(cls)
+                && cls.StartsWith("mar", StringComparison.OrdinalIgnoreCase)
+                && !cls.StartsWith("marCorpse", StringComparison.OrdinalIgnoreCase);
         }
 
         public static bool CanBypassClaimBoundary(Entity entity)
         {
             if (entity == null) return true;
-            if (IsStalkerFamily(entity) || IsTurnedSurvivor(entity)) return true;
-            if (IsNdcBanditFamily(entity))
+            if (IsStalkerFamily(entity)
+                || IsTurnedSurvivor(entity)
+                || IsTownSpawn(entity))
+            {
+                return true;
+            }
+            if (IsNdcBanditFamily(entity) || IsMarauderUnit(entity))
             {
                 if (AllowBanditInClaimEvent) return true;
                 string cls = entity.EntityClass?.entityClassName ?? "";
@@ -147,8 +168,14 @@ namespace NDC_MasterMod
         {
             if (!isInitialSpawn) return true;
             if (world == null || entity == null || Claims.Count == 0) return true;
-            if (!(entity is EntityEnemy) && !IsNdcBanditFamily(entity)) return true;
             if (CanBypassClaimBoundary(entity)) return true;
+            if (!(entity is EntityEnemy)
+                && !(entity is EntitySurvivor)
+                && !IsNdcBanditFamily(entity)
+                && !IsMarauderUnit(entity))
+            {
+                return true;
+            }
             if (!TryGetContainingClaim(entity.position, out Vector3i claim)) return true;
 
             int x = Mathf.FloorToInt(entity.position.x);
