@@ -41,6 +41,8 @@ namespace NDC_MasterMod
         public const int PushSpan = 178;
         public static bool AllowBanditInClaimEvent;
         public static readonly List<Vector3i> Claims = new List<Vector3i>();
+        [ThreadStatic]
+        internal static bool InBoundaryAdjust;
         private static string SavePath => Path.Combine(GameIO.GetSaveGameDir(), "ndc_megaclaims.txt");
 
         public static void HandleBlockChanged(Vector3i pos, BlockValue newVal)
@@ -93,15 +95,32 @@ namespace NDC_MasterMod
 
         public static bool IsMarauderUnit(Entity entity)
         {
-            string cls = entity?.EntityClass?.entityClassName;
-            return !string.IsNullOrEmpty(cls)
-                && cls.StartsWith("mar", StringComparison.OrdinalIgnoreCase)
-                && !cls.StartsWith("marCorpse", StringComparison.OrdinalIgnoreCase);
+            if (entity == null) return false;
+            string cls = entity.EntityClass?.entityClassName ?? string.Empty;
+            if (cls.StartsWith("marCorpse", StringComparison.OrdinalIgnoreCase)) return false;
+            if (cls.StartsWith("marHire", StringComparison.OrdinalIgnoreCase)) return false;
+
+            try
+            {
+                if (entity.EntityClass != null)
+                {
+                    if (entity.EntityClass.Tags.Test_AnySet(FastTags<TagGroup.Global>.Parse("marhire,marcorpse")))
+                        return false;
+                    if (entity.EntityClass.Tags.Test_AnySet(FastTags<TagGroup.Global>.Parse("marauder,marauders,bandit,bandits")))
+                        return true;
+                }
+            }
+            catch
+            {
+            }
+            return cls.StartsWith("mar", StringComparison.OrdinalIgnoreCase);
         }
 
         public static bool CanBypassClaimBoundary(Entity entity)
         {
             if (entity == null) return true;
+            if (entity is EntityPlayer || entity is EntityTrader || entity is EntityVehicle || entity is EntityDrone)
+                return true;
             if (IsStalkerFamily(entity)
                 || IsTurnedSurvivor(entity)
                 || IsTownSpawn(entity))
@@ -134,6 +153,24 @@ namespace NDC_MasterMod
             return false;
         }
 
+        public static Vector3 ComputePerimeterPosition(World world, Vector3 insidePos, Vector3i claim)
+        {
+            int x = Mathf.FloorToInt(insidePos.x);
+            int z = Mathf.FloorToInt(insidePos.z);
+            int dx = x - claim.x;
+            int dz = z - claim.z;
+            int newX = x;
+            int newZ = z;
+            if (Math.Abs(dx) >= Math.Abs(dz))
+                newX = claim.x + (dx >= 0 ? PushSpan : -PushSpan);
+            else
+                newZ = claim.z + (dz >= 0 ? PushSpan : -PushSpan);
+
+            int groundY = world != null ? world.GetHeight(newX, newZ) : Mathf.FloorToInt(insidePos.y);
+            float spawnY = groundY > 1 ? groundY + 1 : insidePos.y + 1f;
+            return new Vector3(newX + 0.5f, spawnY, newZ + 0.5f);
+        }
+
         public static bool IsClaimOwnerOrAlly(Vector3i claimPos, PersistentPlayerData actor)
         {
             if (actor == null) return false;
@@ -164,34 +201,31 @@ namespace NDC_MasterMod
             return false;
         }
 
+        public static bool ShouldPushEntity(Entity entity)
+        {
+            if (entity == null || Claims.Count == 0) return false;
+            if (CanBypassClaimBoundary(entity)) return false;
+            return (entity is EntityEnemy)
+                || (entity is EntitySurvivor)
+                || IsNdcBanditFamily(entity)
+                || IsMarauderUnit(entity);
+        }
+
         public static bool TryPushOutsideClaim(World world, Entity entity, bool isInitialSpawn)
         {
-            if (!isInitialSpawn) return true;
-            if (world == null || entity == null || Claims.Count == 0) return true;
-            if (CanBypassClaimBoundary(entity)) return true;
-            if (!(entity is EntityEnemy)
-                && !(entity is EntitySurvivor)
-                && !IsNdcBanditFamily(entity)
-                && !IsMarauderUnit(entity))
-            {
-                return true;
-            }
+            if (!isInitialSpawn || world == null || !ShouldPushEntity(entity)) return true;
             if (!TryGetContainingClaim(entity.position, out Vector3i claim)) return true;
 
-            int x = Mathf.FloorToInt(entity.position.x);
-            int z = Mathf.FloorToInt(entity.position.z);
-            int dx = x - claim.x;
-            int dz = z - claim.z;
-            int newX = x;
-            int newZ = z;
-            if (Math.Abs(dx) >= Math.Abs(dz))
-                newX = claim.x + (dx >= 0 ? PushSpan : -PushSpan);
-            else
-                newZ = claim.z + (dz >= 0 ? PushSpan : -PushSpan);
-
-            int groundY = world.GetHeight(newX, newZ);
-            float spawnY = groundY > 1 ? groundY + 1 : entity.position.y + 1f;
-            entity.SetPosition(new Vector3(newX + 0.5f, spawnY, newZ + 0.5f));
+            Vector3 outside = ComputePerimeterPosition(world, entity.position, claim);
+            InBoundaryAdjust = true;
+            try
+            {
+                entity.SetPosition(outside);
+            }
+            finally
+            {
+                InBoundaryAdjust = false;
+            }
             return true;
         }
 
@@ -290,6 +324,34 @@ namespace NDC_MasterMod
             ConnectionManager conn = SingletonMonoBehaviour<ConnectionManager>.Instance;
             if (conn == null || !conn.IsServer || __instance == null || __0 == null) return true;
             return MegaClaimManager.TryPushOutsideClaim(__instance, __0, true);
+        }
+    }
+
+    [HarmonyPatch]
+    public static class Patch_MegaClaim_BlockTeleportInside
+    {
+        static MethodBase TargetMethod()
+        {
+            foreach (MethodInfo mi in typeof(Entity).GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+            {
+                if (mi.Name != "SetPosition") continue;
+                ParameterInfo[] ps = mi.GetParameters();
+                if (ps.Length >= 1 && ps[0].ParameterType == typeof(Vector3))
+                    return mi;
+            }
+            return null;
+        }
+
+        public static void Prefix(Entity __instance, ref Vector3 __0)
+        {
+            if (MegaClaimManager.InBoundaryAdjust) return;
+            ConnectionManager conn = SingletonMonoBehaviour<ConnectionManager>.Instance;
+            if (conn == null || !conn.IsServer) return;
+            if (!MegaClaimManager.ShouldPushEntity(__instance)) return;
+            if (!MegaClaimManager.TryGetContainingClaim(__0, out Vector3i claim)) return;
+
+            World world = GameManager.Instance?.World;
+            __0 = MegaClaimManager.ComputePerimeterPosition(world, __0, claim);
         }
     }
 
