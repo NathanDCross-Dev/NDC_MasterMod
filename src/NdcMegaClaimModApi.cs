@@ -279,13 +279,13 @@ namespace NDC_MasterMod
             return null;
         }
 
-        public static bool Prefix(PrefabInstance _prefab, ref bool __result)
+        public static bool Prefix(PrefabInstance prefab, ref bool __result)
         {
-            if (_prefab == null || MegaClaimManager.Claims.Count == 0) return true;
+            if (prefab == null || MegaClaimManager.Claims.Count == 0) return true;
             Vector3 center = new Vector3(
-                _prefab.boundingBoxPosition.x + (_prefab.boundingBoxSize.x * 0.5f),
-                _prefab.boundingBoxPosition.y,
-                _prefab.boundingBoxPosition.z + (_prefab.boundingBoxSize.z * 0.5f));
+                prefab.boundingBoxPosition.x + (prefab.boundingBoxSize.x * 0.5f),
+                prefab.boundingBoxPosition.y,
+                prefab.boundingBoxPosition.z + (prefab.boundingBoxSize.z * 0.5f));
             if (MegaClaimManager.TryGetContainingClaim(center, out _))
             {
                 __result = false;
