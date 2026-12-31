@@ -39,6 +39,7 @@ namespace NDC_MasterMod
     {
         public const int HalfSpan = 175;
         public const int PushSpan = 178;
+        public static bool AllowBanditInClaimEvent;
         public static readonly List<Vector3i> Claims = new List<Vector3i>();
         private static string SavePath => Path.Combine(GameIO.GetSaveGameDir(), "ndc_megaclaims.txt");
 
@@ -51,22 +52,59 @@ namespace NDC_MasterMod
                 {
                     Claims.Add(pos);
                     Save();
+                    Debug.Log($"[NDC_MasterMod] Added ndcMegaClaimBlock at {pos.x},{pos.y},{pos.z} (total={Claims.Count}).");
                 }
             }
             else if (Claims.Remove(pos))
             {
                 Save();
+                Debug.Log($"[NDC_MasterMod] Removed ndcMegaClaimBlock at {pos.x},{pos.y},{pos.z} (total={Claims.Count}).");
             }
+        }
+
+        public static bool IsStalkerFamily(Entity entity)
+        {
+            string cls = entity?.EntityClass?.entityClassName;
+            return !string.IsNullOrEmpty(cls)
+                && cls.IndexOf("stalker", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        public static bool IsTurnedSurvivor(Entity entity)
+        {
+            string cls = entity?.EntityClass?.entityClassName;
+            return !string.IsNullOrEmpty(cls)
+                && cls.StartsWith("ndcTurned", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsNdcBanditFamily(Entity entity)
+        {
+            string cls = entity?.EntityClass?.entityClassName;
+            return !string.IsNullOrEmpty(cls)
+                && cls.IndexOf("ndcBandits", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        public static bool CanBypassClaimBoundary(Entity entity)
+        {
+            if (entity == null) return true;
+            if (IsStalkerFamily(entity) || IsTurnedSurvivor(entity)) return true;
+            if (IsNdcBanditFamily(entity))
+            {
+                if (AllowBanditInClaimEvent) return true;
+                string cls = entity.EntityClass?.entityClassName ?? "";
+                if (cls.IndexOf("ndcBanditEvent", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+            return false;
         }
 
         public static bool TryGetContainingClaim(Vector3 worldPos, out Vector3i claim)
         {
             int x = Mathf.FloorToInt(worldPos.x);
             int z = Mathf.FloorToInt(worldPos.z);
-            for (int i = 0; i < Claims.Count; i++)
+            for (int i = 0; i != Claims.Count; i++)
             {
                 Vector3i c = Claims[i];
-                if (Math.Abs(x - c.x) <= HalfSpan && Math.Abs(z - c.z) <= HalfSpan)
+                if (HalfSpan >= Math.Abs(x - c.x) && HalfSpan >= Math.Abs(z - c.z))
                 {
                     claim = c;
                     return true;
@@ -76,17 +114,35 @@ namespace NDC_MasterMod
             return false;
         }
 
-        public static bool IsInsideMegaClaim(Vector3 worldPos)
+        public static bool TryPushOutsideClaim(World world, Entity entity, bool isInitialSpawn)
         {
-            return TryGetContainingClaim(worldPos, out _);
-        }
+            if (!isInitialSpawn) return true;
+            if (world == null || entity == null || Claims.Count == 0) return true;
+            if (!(entity is EntityEnemy) && !IsNdcBanditFamily(entity)) return true;
+            if (CanBypassClaimBoundary(entity)) return true;
+            if (!TryGetContainingClaim(entity.position, out Vector3i claim)) return true;
 
+            int x = Mathf.FloorToInt(entity.position.x);
+            int z = Mathf.FloorToInt(entity.position.z);
+            int dx = x - claim.x;
+            int dz = z - claim.z;
+            int newX = x;
+            int newZ = z;
+            if (Math.Abs(dx) >= Math.Abs(dz))
+                newX = claim.x + (dx >= 0 ? PushSpan : -PushSpan);
+            else
+                newZ = claim.z + (dz >= 0 ? PushSpan : -PushSpan);
+
+            int groundY = world.GetHeight(newX, newZ) + 1;
+            entity.SetPosition(new Vector3(newX + 0.5f, groundY, newZ + 0.5f));
+            return true;
+        }
         public static void Save()
         {
             try
             {
                 List<string> lines = new List<string>(Claims.Count);
-                for (int i = 0; i < Claims.Count; i++)
+                for (int i = 0; i != Claims.Count; i++)
                     lines.Add($"{Claims[i].x},{Claims[i].y},{Claims[i].z}");
                 File.WriteAllLines(SavePath, lines);
             }
@@ -101,7 +157,11 @@ namespace NDC_MasterMod
             Claims.Clear();
             try
             {
-                if (!File.Exists(SavePath)) return;
+                if (!File.Exists(SavePath))
+                {
+                    Debug.Log("[NDC_MasterMod] No ndc_megaclaims.txt found yet at: " + SavePath);
+                    return;
+                }
                 foreach (string line in File.ReadAllLines(SavePath))
                 {
                     string[] p = line.Split(',');
@@ -110,6 +170,7 @@ namespace NDC_MasterMod
                         Claims.Add(new Vector3i(x, y, z));
                     }
                 }
+                Debug.Log($"[NDC_MasterMod] Loaded {Claims.Count} mega claim(s) from {SavePath}.");
             }
             catch (Exception ex)
             {
@@ -127,15 +188,20 @@ namespace NDC_MasterMod
         public static void Postfix(List<BlockChangeInfo> _changes)
         {
             if (_changes == null) return;
+            if (_posField == null || _bvField == null)
+            {
+                foreach (FieldInfo f in typeof(BlockChangeInfo).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+                {
+                    if (_posField == null && f.FieldType == typeof(Vector3i)) _posField = f;
+                    else if (_bvField == null && f.FieldType == typeof(BlockValue)) _bvField = f;
+                }
+            }
+            if (_posField == null || _bvField == null) return;
+
             for (int i = 0; i != _changes.Count; i++)
             {
                 BlockChangeInfo info = _changes[i];
                 if (info == null) continue;
-                if (_posField == null)
-                    _posField = typeof(BlockChangeInfo).GetField("pos", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                if (_bvField == null)
-                    _bvField = typeof(BlockChangeInfo).GetField("blockValue", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                if (_posField == null || _bvField == null) continue;
                 object rawPos = _posField.GetValue(info);
                 object rawBv = _bvField.GetValue(info);
                 if (rawPos is Vector3i pos && rawBv is BlockValue bv)
@@ -153,32 +219,19 @@ namespace NDC_MasterMod
         {
             ConnectionManager conn = SingletonMonoBehaviour<ConnectionManager>.Instance;
             if (conn == null || !conn.IsServer || __instance == null || _entity == null) return true;
-            if (!(_entity is EntityEnemy)) return true;
-            string entityName = EntityClass.GetEntityClassName(_entity.entityClass);
-            if (!string.IsNullOrEmpty(entityName) && entityName.IndexOf("Stalker", StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                return true;
-            }
-            if (!MegaClaimManager.TryGetContainingClaim(_entity.position, out Vector3i claim)) return true;
-            int x = Mathf.FloorToInt(_entity.position.x);
-            int z = Mathf.FloorToInt(_entity.position.z);
-            int dx = x - claim.x;
-            int dz = z - claim.z;
-            int newX = x;
-            int newZ = z;
-            if (Math.Abs(dx) >= Math.Abs(dz))
-                newX = claim.x + (dx < 0 ? -MegaClaimManager.PushSpan : MegaClaimManager.PushSpan);
-            else
-                newZ = claim.z + (dz < 0 ? -MegaClaimManager.PushSpan : MegaClaimManager.PushSpan);
-            if (!__instance.IsChunkAreaLoaded(newX, 64, newZ)) return false;
-            int groundY = __instance.GetHeight(newX, newZ);
-            if (groundY <= 0) return false;
-            Vector3 pushed = new Vector3(newX + 0.5f, groundY + 1f, newZ + 0.5f);
-            if (MegaClaimManager.IsInsideMegaClaim(pushed)) return false;
-            _entity.SetPosition(pushed);
-            return true;
+            return MegaClaimManager.TryPushOutsideClaim(__instance, _entity, true);
         }
     }
+
+    [HarmonyPatch(typeof(World), "TickEntities")]
+    public static class Patch_MegaClaim_TickEntities
+    {
+        public static void Postfix(World __instance)
+        {
+            return;
+        }
+    }
+
     [HarmonyPatch(typeof(TileEntityComposite), "UpdateTick")]
     public static class Patch_MegaClaim_CleanOrphanCompositeTE
     {
