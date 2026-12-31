@@ -46,7 +46,7 @@ namespace NDC_MasterMod
         public static void HandleBlockChanged(Vector3i pos, BlockValue newVal)
         {
             string name = newVal.isair ? null : newVal.Block?.GetBlockName();
-            if (name == "ndcMegaClaimBlock")
+            if (string.Equals(name, "ndcMegaClaimBlock", StringComparison.OrdinalIgnoreCase))
             {
                 if (!Claims.Contains(pos))
                 {
@@ -96,7 +96,6 @@ namespace NDC_MasterMod
             }
             return false;
         }
-
         public static bool TryGetContainingClaim(Vector3 worldPos, out Vector3i claim)
         {
             int x = Mathf.FloorToInt(worldPos.x);
@@ -112,6 +111,23 @@ namespace NDC_MasterMod
             }
             claim = Vector3i.zero;
             return false;
+        }
+
+        public static bool IsClaimOwnerOrAlly(Vector3i claimPos, PersistentPlayerData actor)
+        {
+            if (actor == null) return false;
+            World world = GameManager.Instance?.World;
+            if (world == null) return false;
+
+            if (world.GetTileEntity(claimPos) is TileEntityLandClaim lc && lc.Owner != null)
+            {
+                if (lc.Owner.Equals(actor.PrimaryId)) return true;
+                PersistentPlayerData ownerData = GameManager.Instance.persistentPlayers?.GetPlayerData(lc.Owner);
+                if (ownerData?.ACL != null && ownerData.ACL.Contains(actor.PrimaryId))
+                    return true;
+                return false;
+            }
+            return true;
         }
 
         public static bool TryPushOutsideClaim(World world, Entity entity, bool isInitialSpawn)
@@ -133,10 +149,12 @@ namespace NDC_MasterMod
             else
                 newZ = claim.z + (dz >= 0 ? PushSpan : -PushSpan);
 
-            int groundY = world.GetHeight(newX, newZ) + 1;
-            entity.SetPosition(new Vector3(newX + 0.5f, groundY, newZ + 0.5f));
+            int groundY = world.GetHeight(newX, newZ);
+            float spawnY = groundY > 1 ? groundY + 1 : entity.position.y + 1f;
+            entity.SetPosition(new Vector3(newX + 0.5f, spawnY, newZ + 0.5f));
             return true;
         }
+
         public static void Save()
         {
             try
@@ -178,37 +196,49 @@ namespace NDC_MasterMod
             }
         }
     }
-
-    [HarmonyPatch(typeof(GameManager), "SetBlocksRPC")]
-    public static class Patch_MegaClaim_SetBlocksRPC
+    [HarmonyPatch]
+    public static class Patch_MegaClaim_OnBlockAdded
     {
-        private static FieldInfo _posField;
-        private static FieldInfo _bvField;
-
-        public static void Postfix(List<BlockChangeInfo> _changes)
+        static MethodBase TargetMethod()
         {
-            if (_changes == null) return;
-            if (_posField == null || _bvField == null)
+            foreach (MethodInfo mi in typeof(Block).GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
             {
-                foreach (FieldInfo f in typeof(BlockChangeInfo).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
-                {
-                    if (_posField == null && f.FieldType == typeof(Vector3i)) _posField = f;
-                    else if (_bvField == null && f.FieldType == typeof(BlockValue)) _bvField = f;
-                }
+                if (mi.Name != "OnBlockAdded") continue;
+                ParameterInfo[] ps = mi.GetParameters();
+                if (ps.Length >= 4 && ps[2].ParameterType == typeof(Vector3i) && ps[3].ParameterType == typeof(BlockValue))
+                    return mi;
             }
-            if (_posField == null || _bvField == null) return;
+            return null;
+        }
 
-            for (int i = 0; i != _changes.Count; i++)
+        public static void Postfix(Vector3i _blockPos, BlockValue _blockValue)
+        {
+            ConnectionManager conn = SingletonMonoBehaviour<ConnectionManager>.Instance;
+            if (conn == null || !conn.IsServer) return;
+            MegaClaimManager.HandleBlockChanged(_blockPos, _blockValue);
+        }
+    }
+
+    [HarmonyPatch]
+    public static class Patch_MegaClaim_OnBlockRemoved
+    {
+        static MethodBase TargetMethod()
+        {
+            foreach (MethodInfo mi in typeof(Block).GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
             {
-                BlockChangeInfo info = _changes[i];
-                if (info == null) continue;
-                object rawPos = _posField.GetValue(info);
-                object rawBv = _bvField.GetValue(info);
-                if (rawPos is Vector3i pos && rawBv is BlockValue bv)
-                {
-                    MegaClaimManager.HandleBlockChanged(pos, bv);
-                }
+                if (mi.Name != "OnBlockRemoved") continue;
+                ParameterInfo[] ps = mi.GetParameters();
+                if (ps.Length >= 4 && ps[2].ParameterType == typeof(Vector3i) && ps[3].ParameterType == typeof(BlockValue))
+                    return mi;
             }
+            return null;
+        }
+
+        public static void Postfix(Vector3i _blockPos)
+        {
+            ConnectionManager conn = SingletonMonoBehaviour<ConnectionManager>.Instance;
+            if (conn == null || !conn.IsServer) return;
+            MegaClaimManager.HandleBlockChanged(_blockPos, BlockValue.Air);
         }
     }
 
@@ -223,12 +253,87 @@ namespace NDC_MasterMod
         }
     }
 
-    [HarmonyPatch(typeof(World), "TickEntities")]
-    public static class Patch_MegaClaim_TickEntities
+    [HarmonyPatch]
+    public static class Patch_MegaClaim_BlockQuestReset
     {
-        public static void Postfix(World __instance)
+        static MethodBase TargetMethod()
         {
-            return;
+            foreach (MethodInfo mi in typeof(DynamicPrefabDecorator).GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static))
+            {
+                if (mi.Name == "ValidPrefabForQuest")
+                    return mi;
+            }
+            return null;
+        }
+
+        public static bool Prefix(PrefabInstance _prefab, ref bool __result)
+        {
+            if (_prefab == null || MegaClaimManager.Claims.Count == 0) return true;
+            Vector3 center = new Vector3(
+                _prefab.boundingBoxPosition.x + (_prefab.boundingBoxSize.x * 0.5f),
+                _prefab.boundingBoxPosition.y,
+                _prefab.boundingBoxPosition.z + (_prefab.boundingBoxSize.z * 0.5f));
+            if (MegaClaimManager.TryGetContainingClaim(center, out _))
+            {
+                __result = false;
+                return false;
+            }
+            return true;
+        }
+    }
+
+    [HarmonyPatch]
+    public static class Patch_MegaClaim_BlockNonAllyPlace
+    {
+        static MethodBase TargetMethod()
+        {
+            foreach (MethodInfo mi in typeof(World).GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+            {
+                if (mi.Name == "CanPlaceBlockAt")
+                    return mi;
+            }
+            return null;
+        }
+
+        public static bool Prefix(Vector3i _blockPos, PersistentPlayerData _persistentPlayerData, ref bool __result)
+        {
+            if (MegaClaimManager.Claims.Count == 0) return true;
+            if (!MegaClaimManager.TryGetContainingClaim(_blockPos.ToVector3(), out Vector3i claim))
+                return true;
+
+            __result = MegaClaimManager.IsClaimOwnerOrAlly(claim, _persistentPlayerData);
+            return false;
+        }
+    }
+
+    [HarmonyPatch]
+    public static class Patch_MegaClaim_HardnessOverride
+    {
+        static MethodBase TargetMethod()
+        {
+            foreach (MethodInfo mi in typeof(World).GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+            {
+                if (mi.Name == "GetLandProtectionHardnessModifier")
+                    return mi;
+            }
+            return null;
+        }
+
+        public static bool Prefix(Vector3i _blockPos, EntityAlive _entityFocusing, PersistentPlayerData _persistentPlayerData, ref float __result)
+        {
+            if (MegaClaimManager.Claims.Count == 0) return true;
+            if (!MegaClaimManager.TryGetContainingClaim(_blockPos.ToVector3(), out Vector3i claim))
+                return true;
+
+            if (MegaClaimManager.IsClaimOwnerOrAlly(claim, _persistentPlayerData))
+            {
+                __result = 1f;
+                return false;
+            }
+
+            int mult = GameStats.GetInt(EnumGameStats.LandClaimOnlineDurabilityModifier);
+            __result = mult > 0 ? mult : 32f;
+            return false;
         }
     }
 
