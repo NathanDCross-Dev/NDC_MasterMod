@@ -363,7 +363,7 @@ namespace NDC_MasterMod
                 Chunk chunk = __0.GetChunkFromWorldPos(pos) as Chunk;
                 if (chunk != null)
                 {
-                    chunk.RemoveTileEntityAt<TileEntity>(_world: __0, _blockPos: pos);
+                    chunk.RemoveTileEntityAt<TileEntity>(__0, pos);
                     chunk.isModified = true;
                 }
                 return false;
