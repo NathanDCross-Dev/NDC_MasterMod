@@ -224,11 +224,11 @@ namespace NDC_MasterMod
             return null;
         }
 
-        public static void Postfix(Vector3i _blockPos, BlockValue _blockValue)
+        public static void Postfix(Vector3i __2, BlockValue __3)
         {
             ConnectionManager conn = SingletonMonoBehaviour<ConnectionManager>.Instance;
             if (conn == null || !conn.IsServer) return;
-            MegaClaimManager.HandleBlockChanged(_blockPos, _blockValue);
+            MegaClaimManager.HandleBlockChanged(__2, __3);
         }
     }
 
@@ -247,22 +247,22 @@ namespace NDC_MasterMod
             return null;
         }
 
-        public static void Postfix(Vector3i _blockPos)
+        public static void Postfix(Vector3i __2)
         {
             ConnectionManager conn = SingletonMonoBehaviour<ConnectionManager>.Instance;
             if (conn == null || !conn.IsServer) return;
-            MegaClaimManager.HandleBlockChanged(_blockPos, BlockValue.Air);
+            MegaClaimManager.HandleBlockChanged(__2, BlockValue.Air);
         }
     }
 
     [HarmonyPatch(typeof(World), "SpawnEntityInWorld")]
     public static class Patch_MegaClaim_SpawnEntityInWorld
     {
-        public static bool Prefix(World __instance, Entity _entity)
+        public static bool Prefix(World __instance, Entity __0)
         {
             ConnectionManager conn = SingletonMonoBehaviour<ConnectionManager>.Instance;
-            if (conn == null || !conn.IsServer || __instance == null || _entity == null) return true;
-            return MegaClaimManager.TryPushOutsideClaim(__instance, _entity, true);
+            if (conn == null || !conn.IsServer || __instance == null || __0 == null) return true;
+            return MegaClaimManager.TryPushOutsideClaim(__instance, __0, true);
         }
     }
 
@@ -279,13 +279,13 @@ namespace NDC_MasterMod
             return null;
         }
 
-        public static bool Prefix(PrefabInstance prefab, ref bool __result)
+        public static bool Prefix(PrefabInstance __1, ref bool __result)
         {
-            if (prefab == null || MegaClaimManager.Claims.Count == 0) return true;
+            if (__1 == null || MegaClaimManager.Claims.Count == 0) return true;
             Vector3 center = new Vector3(
-                prefab.boundingBoxPosition.x + (prefab.boundingBoxSize.x * 0.5f),
-                prefab.boundingBoxPosition.y,
-                prefab.boundingBoxPosition.z + (prefab.boundingBoxSize.z * 0.5f));
+                __1.boundingBoxPosition.x + (__1.boundingBoxSize.x * 0.5f),
+                __1.boundingBoxPosition.y,
+                __1.boundingBoxPosition.z + (__1.boundingBoxSize.z * 0.5f));
             if (MegaClaimManager.TryGetContainingClaim(center, out _))
             {
                 __result = false;
@@ -308,13 +308,13 @@ namespace NDC_MasterMod
             return null;
         }
 
-        public static bool Prefix(Vector3i _blockPos, PersistentPlayerData _persistentPlayerData, ref bool __result)
+        public static bool Prefix(Vector3i __0, PersistentPlayerData __1, ref bool __result)
         {
             if (MegaClaimManager.Claims.Count == 0) return true;
-            if (!MegaClaimManager.TryGetContainingClaim(_blockPos.ToVector3(), out Vector3i claim))
+            if (!MegaClaimManager.TryGetContainingClaim(__0.ToVector3(), out Vector3i claim))
                 return true;
 
-            __result = MegaClaimManager.IsClaimOwnerOrAlly(claim, _persistentPlayerData);
+            __result = MegaClaimManager.IsClaimOwnerOrAlly(claim, __1);
             return false;
         }
     }
@@ -332,13 +332,13 @@ namespace NDC_MasterMod
             return null;
         }
 
-        public static bool Prefix(Vector3i _blockPos, EntityAlive _entityFocusing, PersistentPlayerData _persistentPlayerData, ref float __result)
+        public static bool Prefix(Vector3i __0, EntityAlive __1, PersistentPlayerData __2, ref float __result)
         {
             if (MegaClaimManager.Claims.Count == 0) return true;
-            if (!MegaClaimManager.TryGetContainingClaim(_blockPos.ToVector3(), out Vector3i claim))
+            if (!MegaClaimManager.TryGetContainingClaim(__0.ToVector3(), out Vector3i claim))
                 return true;
 
-            if (MegaClaimManager.IsClaimOwnerOrAlly(claim, _persistentPlayerData))
+            if (MegaClaimManager.IsClaimOwnerOrAlly(claim, __2))
             {
                 __result = 1f;
                 return false;
@@ -353,17 +353,17 @@ namespace NDC_MasterMod
     [HarmonyPatch(typeof(TileEntityComposite), "UpdateTick")]
     public static class Patch_MegaClaim_CleanOrphanCompositeTE
     {
-        public static bool Prefix(TileEntityComposite __instance, World _world)
+        public static bool Prefix(TileEntityComposite __instance, World __0)
         {
-            if (__instance == null || _world == null) return false;
+            if (__instance == null || __0 == null) return false;
             Vector3i pos = __instance.ToWorldPos();
-            BlockValue bv = _world.GetBlock(pos);
+            BlockValue bv = __0.GetBlock(pos);
             if (!(bv.Block is BlockCompositeTileEntity))
             {
-                Chunk chunk = _world.GetChunkFromWorldPos(pos) as Chunk;
+                Chunk chunk = __0.GetChunkFromWorldPos(pos) as Chunk;
                 if (chunk != null)
                 {
-                    chunk.RemoveTileEntityAt<TileEntity>(_world, pos);
+                    chunk.RemoveTileEntityAt<TileEntity>(_world: __0, _blockPos: pos);
                     chunk.isModified = true;
                 }
                 return false;
